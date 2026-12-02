@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>X2GIF — X GIFs, ready for Instagram</title>
+<meta name="description" content="Paste a public X (Twitter) post link and download its GIF as an MP4 for Instagram, or convert it to a real looping GIF. Free, no account, no server — everything runs in your browser.">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23000'/%3E%3Ctext x='50' y='66' font-size='44' font-family='monospace' font-weight='bold' fill='%23fff' text-anchor='middle'%3EX2%3C/text%3E%3C/svg%3E">
+</head>
+<body>
+<div class="page">
+
+  <header class="topbar">
+    <div class="logo">
+      <span class="logo-mark">X2</span>
+      <span class="logo-name">X2GIF</span>
+    </div>
+    <span class="badge">100% free · no sign-up</span>
+  </header>
+
+  <!-- AD SLOT: sidebar/banner — paste ad network code (e.g. Adsterra banner) inside this container -->
+  <div id="ad-slot-top" class="ad-slot" data-ad-slot="banner"></div>
+  <!-- /AD SLOT -->
+
+  <main>
+    <section class="hero">
+      <h1>X GIFs, <span class="grad">ready for Instagram.</span></h1>
+      <p class="sub">Paste a public X post link. Get the MP4 Instagram wants — or a real looping GIF. Everything happens in your browser, nothing is uploaded to a server.</p>
+    </section>
+
+    <section class="card converter-card">
+      <form id="convert-form" novalidate>
+        <label for="url-input" class="field-label">X post link</label>
+        <div class="input-row">
+          <input id="url-input" type="url" inputmode="url" autocomplete="off" spellcheck="false"
+                 placeholder="https://x.com/user/status/1234567890">
+          <button id="convert-btn" type="submit">Convert</button>
+        </div>
+        <p class="hint">Works with public animated-GIF and video posts on x.com / twitter.com.</p>
+      </form>
+
+      <div id="status" class="status hidden" role="status"></div>
+      <div id="error" class="error hidden" role="alert"></div>
+
+      <div id="result" class="result hidden">
+        <div class="preview-wrap">
+          <video id="preview" autoplay loop muted playsinline controls></video>
+        </div>
+        <p id="result-meta" class="result-meta"></p>
+        <p id="video-note" class="video-note hidden">This post is a regular video, not an animated GIF — the MP4 download works as-is, and GIF conversion still works too.</p>
+
+        <div class="actions">
+          <button id="download-mp4-btn" class="btn btn-primary" type="button">Download MP4 <span class="btn-sub">for Instagram</span></button>
+          <button id="download-gif-btn" class="btn btn-secondary" type="button">Convert &amp; Download GIF</button>
+          <button id="share-btn" class="btn btn-ghost" type="button">Share</button>
+        </div>
+
+        <div id="gif-progress" class="gif-progress hidden">
+          <div class="progress-track"><div id="progress-bar" class="progress-bar"></div></div>
+          <p id="progress-text" class="progress-text">Loading GIF engine…</p>
+        </div>
+        <p id="action-note" class="action-note hidden"></p>
+      </div>
+    </section>
+
+    <section class="card how">
+      <h2>How it works</h2>
+      <ol>
+        <li>Copy the link of a public X post with an animated GIF.</li>
+        <li>Paste it above and hit <strong>Convert</strong>.</li>
+        <li>Download the <strong>MP4</strong> to post it on Instagram, or convert it to a <strong>GIF</strong> right here in your browser.</li>
+      </ol>
+      <p class="privacy">No account needed. We never ask for your X login, and your files never leave your device — conversion runs 100% locally.</p>
+    </section>
+
+    <!-- AD SLOT: sidebar/banner — second placement, paste ad network code inside this container -->
+    <div id="ad-slot-mid" class="ad-slot" data-ad-slot="sidebar"></div>
+    <!-- /AD SLOT -->
+
+    <section class="card donate" id="donate">
+      <h2>Support X2GIF</h2>
+      <p class="sub small">X2GIF is free and has no paywall. If it saved you a minute, a small crypto tip keeps it alive.</p>
+      <ul class="wallets">
+        <li><span class="coin">BTC</span><code class="wallet" data-wallet="btc">TODO-ERAJ</code><button type="button" class="copy-btn" data-copy="btc">Copy</button></li>
+        <li><span class="coin">USDT · TRC20</span><code class="wallet" data-wallet="usdt">TODO-ERAJ</code><button type="button" class="copy-btn" data-copy="usdt">Copy</button></li>
+        <li><span class="coin">SOL</span><code class="wallet" data-wallet="sol">TODO-ERAJ</code><button type="button" class="copy-btn" data-copy="sol">Copy</button></li>
+      </ul>
+    </section>
+  </main>
+
+  <footer>
+    <p>X2GIF · Public X animated GIFs only · Files are processed locally in your browser</p>
+  </footer>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

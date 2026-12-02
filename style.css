@@ -1,0 +1,207 @@
+/* X2GIF — dark premium developer style, system fonts only, no external assets */
+:root {
+  --bg: #09090b;
+  --bg-soft: #101013;
+  --card: #131316;
+  --card-border: #232329;
+  --text: #fafafa;
+  --muted: #a1a1aa;
+  --faint: #71717a;
+  --accent: #7c5cff;
+  --accent-2: #00c2ff;
+  --danger: #f87171;
+  --danger-bg: rgba(248, 113, 113, 0.08);
+  --ok: #34d399;
+  --radius: 16px;
+}
+
+* { box-sizing: border-box; }
+
+html { color-scheme: dark; }
+
+body {
+  margin: 0;
+  background:
+    radial-gradient(600px 300px at 20% -5%, rgba(124, 92, 255, 0.18), transparent 60%),
+    radial-gradient(700px 350px at 90% 0%, rgba(0, 194, 255, 0.12), transparent 60%),
+    var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  min-height: 100vh;
+}
+
+.page {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 20px 16px 40px;
+  animation: fadeUp 0.45s ease both;
+}
+
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Header */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 2px 18px;
+}
+.logo { display: flex; align-items: center; gap: 10px; }
+.logo-mark {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 34px; height: 34px; border-radius: 10px;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 14px; font-weight: 800; color: #fff;
+  box-shadow: 0 4px 18px rgba(124, 92, 255, 0.45);
+}
+.logo-name { font-size: 17px; font-weight: 700; letter-spacing: -0.02em; }
+.badge {
+  font-size: 11px; font-weight: 600; color: var(--ok);
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  background: rgba(52, 211, 153, 0.08);
+  padding: 4px 9px; border-radius: 999px; white-space: nowrap;
+}
+
+/* Ad slot placeholders — intentionally collapsed until ad code is pasted in */
+.ad-slot { margin: 0; }
+.ad-slot:empty { display: none; }
+
+/* Hero */
+.hero { text-align: left; padding: 10px 2px 20px; }
+.hero h1 {
+  margin: 0 0 10px;
+  font-size: 34px; line-height: 1.12; font-weight: 800; letter-spacing: -0.03em;
+}
+.grad {
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.sub { margin: 0; color: var(--muted); font-size: 15.5px; line-height: 1.55; }
+.sub.small { font-size: 14px; }
+
+/* Cards */
+.card {
+  background: var(--card);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius);
+  padding: 20px;
+  margin-bottom: 16px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+.card h2 { margin: 0 0 12px; font-size: 17px; letter-spacing: -0.01em; }
+
+/* Form */
+.field-label { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 8px; }
+.input-row { display: flex; gap: 8px; }
+.input-row input {
+  flex: 1; min-width: 0;
+  background: var(--bg-soft);
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  color: var(--text);
+  font-size: 15px;
+  padding: 13px 14px;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.input-row input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(124, 92, 255, 0.25);
+}
+.input-row button, .btn {
+  border: 0; cursor: pointer; border-radius: 12px;
+  font-size: 15px; font-weight: 700;
+  transition: transform 0.1s ease, opacity 0.15s ease, filter 0.15s ease;
+}
+.input-row button {
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: #fff; padding: 13px 20px; white-space: nowrap;
+}
+.input-row button:hover, .btn:hover { filter: brightness(1.08); }
+.input-row button:active, .btn:active { transform: scale(0.98); }
+button:disabled { opacity: 0.55; cursor: not-allowed; transform: none !important; }
+.hint { margin: 10px 0 0; font-size: 12.5px; color: var(--faint); }
+
+/* Status / error */
+.hidden { display: none !important; }
+.status {
+  margin-top: 16px; font-size: 14px; color: var(--muted);
+  display: flex; align-items: center; gap: 10px;
+}
+.status::before {
+  content: ""; width: 16px; height: 16px; flex: none; border-radius: 50%;
+  border: 2px solid var(--card-border); border-top-color: var(--accent);
+  animation: spin 0.7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.error {
+  margin-top: 16px; font-size: 14px; line-height: 1.5;
+  color: var(--danger); background: var(--danger-bg);
+  border: 1px solid rgba(248, 113, 113, 0.3);
+  border-radius: 12px; padding: 12px 14px;
+}
+
+/* Result */
+.result { margin-top: 18px; animation: fadeUp 0.35s ease both; }
+.preview-wrap {
+  border-radius: 12px; overflow: hidden; background: #000;
+  border: 1px solid var(--card-border);
+}
+.preview-wrap video { display: block; width: 100%; max-height: 420px; object-fit: contain; background: #000; }
+.result-meta { margin: 12px 0 0; font-size: 13px; color: var(--muted); }
+.video-note { margin: 8px 0 0; font-size: 13px; color: var(--accent-2); line-height: 1.5; }
+
+.actions { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+.btn { padding: 14px 16px; width: 100%; }
+.btn .btn-sub { font-weight: 500; opacity: 0.85; font-size: 13px; }
+.btn-primary { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; }
+.btn-secondary { background: #1f1f23; color: var(--text); border: 1px solid var(--card-border); }
+.btn-ghost { background: transparent; color: var(--muted); border: 1px solid var(--card-border); }
+
+.gif-progress { margin-top: 14px; }
+.progress-track { height: 8px; border-radius: 999px; background: #1f1f23; overflow: hidden; }
+.progress-bar {
+  height: 100%; width: 0%;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+  border-radius: 999px;
+  transition: width 0.2s ease;
+}
+.progress-text { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
+.action-note { margin: 12px 0 0; font-size: 13.5px; color: var(--ok); line-height: 1.5; }
+
+/* How it works */
+.how ol { margin: 0; padding-left: 20px; color: var(--muted); font-size: 14.5px; line-height: 1.65; }
+.how strong { color: var(--text); }
+.privacy { margin: 14px 0 0; font-size: 13px; color: var(--faint); line-height: 1.55; }
+
+/* Donate */
+.wallets { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.wallets li {
+  display: flex; align-items: center; gap: 10px;
+  background: var(--bg-soft); border: 1px solid var(--card-border);
+  border-radius: 12px; padding: 10px 12px;
+}
+.coin { font-size: 12px; font-weight: 700; color: var(--muted); min-width: 76px; }
+.wallet {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; color: var(--text);
+}
+.copy-btn {
+  border: 1px solid var(--card-border); background: #1f1f23; color: var(--muted);
+  border-radius: 8px; padding: 6px 10px; font-size: 12.5px; font-weight: 600; cursor: pointer;
+}
+.copy-btn:hover { color: var(--text); }
+
+footer { text-align: center; color: var(--faint); font-size: 12.5px; padding-top: 6px; }
+
+@media (max-width: 420px) {
+  .hero h1 { font-size: 28px; }
+  .input-row { flex-direction: column; }
+  .input-row button { width: 100%; }
+  .badge { display: none; }
+}

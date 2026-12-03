@@ -1,92 +1,77 @@
-# X2GIF — Static Edition
+# X2GIF — Static Zero-Backend X GIF to Instagram MP4 & GIF Converter
 
-A fully static, zero-server version of X2GIF: paste a public X (Twitter) post
-link, preview its animated GIF, download the MP4 for Instagram, or convert it
-to a real looping GIF — all inside the visitor's browser.
+100% client-side, zero-budget, drag-and-drop deployable web app. Paste a public X (Twitter) GIF or short video link, preview it instantly, download an Instagram-ready MP4, or encode a true looping `.gif` directly in your browser using `ffmpeg.wasm`.
 
-**Files:** `index.html` + `app.js` + `style.css`. No build step, no framework,
-no npm, no backend, no database, no API keys.
+- **Zero backend / zero API keys / zero paid services**
+- **100% private:** Your files never leave your device. No analytics, no cookies, no trackers, no external fonts.
+- **Same-origin FFmpeg worker:** Self-hosted `/vendor/ffmpeg-worker.js` and `/vendor/ffmpeg-client.js` eliminate the cross-origin Worker trap on static hosts, loading single-threaded `@ffmpeg/core@0.12.6` via Blob URLs (works without COOP/COEP headers).
+
+---
 
 ## Architecture
 
-```
-Browser
-  ├─ 1. Resolve:  GET https://api.fxtwitter.com/{user}/status/{postId}
-  │               fallback → https://api.vxtwitter.com/{user}/status/{postId}
-  │               (both return JSON with a direct video.twimg.com MP4 URL
-  │                and send Access-Control-Allow-Origin: *, so plain
-  │                browser fetch works — no proxy, no server)
-  ├─ 2. Preview:  <video autoplay loop muted playsinline> on the MP4 URL
-  ├─ 3. MP4:      fetch the MP4 as a Blob (video.twimg.com is CORS-open too)
-  │               and trigger a download named x2gif-{postId}.mp4
-  └─ 4. GIF:      ffmpeg.wasm, lazy-loaded from CDN only when the GIF button
-                  is clicked — @ffmpeg/ffmpeg@0.12.15 + single-threaded
-                  @ffmpeg/core@0.12.10 via toBlobURL. Single-thread core is
-                  deliberate: it does NOT need COOP/COEP headers, so it runs
-                  on any plain static host.
-                  Recipe mirrors the original server exactly: two-pass
-                  palette (palettegen=stats_mode=diff,
-                  paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle),
-                  fps=15, scale min(480,iw) lanczos, -loop 0; if the result
-                  is over 10 MB it retries at fps12/360, then fps10/280.
+```text
+x2gif-static/
+├── index.html               # Full static page, strict CSP, hero converter, FAQ, donate, collapsible ad slots
+├── styles.css               # Dark obsidian/glass/aurora UI, system font stack, shimmer skeletons, animations
+├── app.js                   # Main controller (validation, preview, resilient MP4 download, GIF conversion, Web Share, Donate QR)
+├── lib/
+│   ├── url.js               # Strict x.com/twitter.com URL validator + video.twimg.com / pbs.twimg.com allowlist
+│   └── resolver.js          # Primary api.fxtwitter.com + fallback api.vxtwitter.com client-side resolver
+└── vendor/
+    ├── ffmpeg-client.js     # Same-origin FFmpeg WASM client (unpkg -> jsDelivr fallback via toBlobURL)
+    ├── ffmpeg-worker.js     # Same-origin Web Worker (2-pass palettegen stats_mode=diff + bayer_scale=5, 15/480 -> 12/360 -> 10/280, <=10MB)
+    └── qrcode.js            # Zero-dependency local ISO/IEC 18004 SVG QR generator (no external QR API)
 ```
 
-URL validation mirrors the original server code
-(`../code/x2gif/packages/shared/src/url.ts`): only `x.com` / `twitter.com`
-hosts, only `/{user}/status/{id}` (plus `/statuses/` and `/i/status/` forms),
-no credentials, no custom ports.
+---
 
-Source limit mirrors the server too: sources over 30 MB are rejected.
+## Deploy for Free (Drag-and-Drop, Zero Build Step)
 
-## Why no server (free forever)
+### Cloudflare Pages
+1. Open [Cloudflare Dashboard](https://dash.cloudflare.com) → **Workers & Pages** → **Create** → **Pages** → **Upload assets**.
+2. Drag and drop the `x2gif-static/` folder.
+3. Click **Deploy site** — live instantly on `*.pages.dev` with HTTPS.
 
-The original code in `../code` needs a Docker host running native FFmpeg
-plus a paid X API v2 key ($0.005 per post read) — that means rent, a payment
-card, and upkeep forever. This version has none of that:
+### GitHub Pages
+1. Push the contents of `x2gif-static/` to a GitHub repository (root or `/docs`).
+2. Go to **Settings → Pages → Build and deployment → Deploy from a branch**.
+3. Select your branch and folder, then save.
 
-- **Hosting:** any free static tier, forever. Bandwidth is the host's free
-  tier; the heavy files (X's MP4s, the ffmpeg.wasm engine) are served by
-  X's CDN and unpkg, not by the host.
-- **Conversion cost:** $0 — the visitor's phone/PC does the FFmpeg work.
-- **No keys, no accounts, no database** — nothing to fund, nothing to leak,
-  nothing to maintain.
+### Local Testing
+Serve with any static HTTP server (required for ES modules and same-origin Web Workers):
 
-## Deploy (2 minutes, any of these)
+```bash
+cd x2gif-static
+python3 -m http.server 8080
+# Open http://localhost:8080
+```
 
-- **Cloudflare Pages:** create a project → upload/drag this folder
-  (`index.html`, `app.js`, `style.css`, `README.md`) as the output.
-- **Vercel:** `vercel deploy` in this folder, or drag it into a new project.
-- **Netlify:** drag this folder onto Netlify Drop.
-- **GitHub Pages:** push this folder to a repo, enable Pages on the branch.
+---
 
-No environment variables, no build command, no output-directory config —
-the folder *is* the site. It also works opened from `file://` for the page
-itself, though a real http(s) origin is recommended (Web Share and some
-browser media policies behave better).
+## Where Ad Slots & Wallet Addresses Live
 
-## Monetization placeholders (drop-in later)
+### Adsterra Ad Slots (`index.html`)
+Four pre-placed containers automatically collapse to `0px` (`:empty { display: none; }`) until you paste your ad scripts inside them:
+- `#ad-slot-top` (`data-ad-slot="top-banner"`) — above the hero
+- `#ad-slot-mid` (`data-ad-slot="mid-banner"`) — between the converter and "How it works"
+- `#ad-slot-sidebar-left` (`data-ad-slot="sidebar-left"`) — desktop left rail (`>=1200px`)
+- `#ad-slot-sidebar-right` (`data-ad-slot="sidebar-right"`) — desktop right rail (`>=1200px`)
 
-- **Ad slots:** `index.html` contains two clearly marked containers —
-  `<!-- AD SLOT: sidebar/banner -->` around `#ad-slot-top` and
-  `#ad-slot-mid`. Paste an ad network's banner code inside either div when
-  ads are switched on. Empty slots collapse to nothing (`display:none`
-  while empty), so the site looks finished before ads exist.
-- **Donate:** the `#donate` section lists BTC / USDT-TRC20 / SOL wallet
-  lines as `TODO-ERAJ` placeholders in `index.html`. Replace each
-  `TODO-ERAJ` with the real wallet address — the Copy buttons pick the
-  address up automatically, no JS changes needed.
+*(Note: When adding third-party ad scripts later, update the `Content-Security-Policy` `<meta>` tag in `index.html` to allow your ad network's script/frame origins.)*
 
-## Known risk
+### Crypto Donation Addresses (`app.js`)
+Edit `DONATE_WALLETS` at the top of `app.js` (lines 7–20). QR codes update automatically on load via the bundled `/vendor/qrcode.js`.
+- **BTC:** `bc1q80agtyja544uj3ukuh8hahw7cd0m85rac6zd4r`
+- **USDT (Tron / TRC20):** `TYZCgK8uBcPViEZhabFT3cuDaDj7qUMp58`
+- **SOL:** `H6NjysNSTqtgwdGbrUNoD8i4KKr4oJZKabBtRQy7HJMk`
 
-The resolvers (FxTwitter / VxTwitter) are **unofficial** third-party APIs.
-They are free and CORS-open today, but they can change their response shape,
-rate-limit, or disappear without notice — the app already falls back from
-FxTwitter to VxTwitter and shows a clear error if both fail. If that ever
-becomes a real problem and revenue exists to fund it, the official path is
-still in `../code`: the original server uses the official X API v2 resolver
-(pay-per-use) behind the same interface.
+---
 
-Also note: GIF conversion speed depends on the visitor's device. Short X
-GIFs (a few seconds) convert in seconds on a modern phone; long or large
-videos will be slow and may hit the 30 MB source limit — the MP4 download
-always works regardless.
+## Browser Verification Checklist (Run on an Internet-Connected Machine)
+
+Test in desktop Chrome and mobile viewport (`390×844`):
+- **(a) Public GIF post:** `https://x.com/swirli_e/status/2029903236484796464` — preview autoplays/loops, MP4 downloads as `x2gif-2029903236484796464.mp4`, GIF converts via `ffmpeg.wasm` and downloads as `x2gif-2029903236484796464.gif`.
+- **(b) Photo-only post:** Displays clean `NO_ANIMATED_MEDIA` error banner.
+- **(c) Normal short video post (≤10s):** Preview plays, MP4 downloads, GIF converts.
+- **(d) Fake/deleted post ID:** Displays clean `POST_NOT_FOUND` error banner.

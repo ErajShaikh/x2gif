@@ -1,99 +1,405 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>X2GIF — X GIFs, ready for Instagram</title>
-<meta name="description" content="Paste a public X (Twitter) post link and download its GIF as an MP4 for Instagram, or convert it to a real looping GIF. Free, no account, no server — everything runs in your browser.">
-<link rel="stylesheet" href="style.css">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23000'/%3E%3Ctext x='50' y='66' font-size='44' font-family='monospace' font-weight='bold' fill='%23fff' text-anchor='middle'%3EX2%3C/text%3E%3C/svg%3E">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#060609" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://pbs.twimg.com; media-src 'self' blob: https://video.twimg.com; connect-src 'self' blob: https://api.fxtwitter.com https://api.vxtwitter.com https://video.twimg.com https://pbs.twimg.com https://unpkg.com https://cdn.jsdelivr.net; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';"
+  />
+  <title>X2GIF — Download Twitter GIF &amp; X GIF to MP4 for Instagram</title>
+  <meta
+    name="description"
+    content="Convert public X (Twitter) animated GIFs to Instagram-ready MP4 or true looping GIFs 100% in your browser. Zero server uploads, zero tracking, free forever."
+  />
+  <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-<div class="page">
+  <div class="bg-aurora" aria-hidden="true"></div>
+  <div class="bg-grid" aria-hidden="true"></div>
 
-  <header class="topbar">
-    <div class="logo">
-      <span class="logo-mark">X2</span>
-      <span class="logo-name">X2GIF</span>
+  <!-- Optional Desktop Sidebars for Future Adsterra Units (auto-collapse when empty) -->
+  <aside id="ad-slot-sidebar-left" class="ad-slot ad-slot--sidebar ad-slot--left" data-ad-slot="sidebar-left" aria-label="Advertisement"></aside>
+  <aside id="ad-slot-sidebar-right" class="ad-slot ad-slot--sidebar ad-slot--right" data-ad-slot="sidebar-right" aria-label="Advertisement"></aside>
+
+  <!-- Sticky Glass Header -->
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="#" class="brand" aria-label="X2GIF Home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+            <path d="M4 4l6.8 8.2L4.2 20h2.5l5.4-6.3L16.7 20H20l-7.1-8.6L19.2 4h-2.5l-5 5.9L7.3 4H4z" fill="currentColor"/>
+          </svg>
+        </span>
+        <span class="brand-name">X2GIF</span>
+        <span class="brand-pill">Local</span>
+      </a>
+
+      <nav class="header-nav" aria-label="Primary">
+        <a href="#how-it-works">How it works</a>
+        <a href="#faq">FAQ</a>
+        <a href="#donate" class="nav-support">Support</a>
+      </nav>
     </div>
-    <span class="badge">100% free · no sign-up</span>
   </header>
 
-  <!-- AD SLOT: sidebar/banner — paste ad network code (e.g. Adsterra banner) inside this container -->
-  <div id="ad-slot-top" class="ad-slot" data-ad-slot="banner"></div>
-  <!-- /AD SLOT -->
+  <main class="shell">
+    <!-- Optional Top Banner Adsterra Slot (auto-collapses when empty) -->
+    <div id="ad-slot-top" class="ad-slot ad-slot--banner" data-ad-slot="top-banner" aria-label="Advertisement"></div>
 
-  <main>
-    <section class="hero">
-      <h1>X GIFs, <span class="grad">ready for Instagram.</span></h1>
-      <p class="sub">Paste a public X post link. Get the MP4 Instagram wants — or a real looping GIF. Everything happens in your browser, nothing is uploaded to a server.</p>
+    <!-- HERO + CONVERTER CARD -->
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-kicker">
+        <span class="kicker-dot" aria-hidden="true"></span>
+        <span>100% in-browser · Zero uploads · Free forever</span>
+      </div>
+
+      <h1 id="hero-title" class="hero-title">
+        X GIFs, ready for <span class="text-gradient">Instagram</span>.
+      </h1>
+
+      <p class="hero-subtitle">
+        Paste any public X (Twitter) link. Download an Instagram-ready MP4 instantly, or encode a true looping GIF right on your device.
+      </p>
+
+      <!-- Converter Card -->
+      <div class="converter-card glass-panel">
+        <form id="convert-form" class="convert-form" novalidate>
+          <div class="input-shell" id="input-shell">
+            <span class="input-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+              </svg>
+            </span>
+
+            <input
+              id="url-input"
+              type="url"
+              inputmode="url"
+              autocomplete="off"
+              autocorrect="off"
+              autocapitalize="off"
+              spellcheck="false"
+              placeholder="https://x.com/username/status/..."
+              aria-label="Public X post URL"
+            />
+
+            <button type="button" id="clear-btn" class="icon-clear" aria-label="Clear URL" hidden>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <path d="M18 6 6 18M6 6l12 12"/>
+              </svg>
+            </button>
+          </div>
+
+          <div class="form-actions">
+            <button type="button" id="paste-btn" class="btn btn-secondary">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="9" y="2" width="6" height="4" rx="1"/>
+                <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>
+              </svg>
+              <span>Paste</span>
+            </button>
+
+            <button type="submit" id="convert-btn" class="btn btn-primary">
+              <span class="btn-label">Extract Media</span>
+              <svg class="btn-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 12h14m-6-6 6 6-6 6"/>
+              </svg>
+            </button>
+          </div>
+        </form>
+
+        <div class="privacy-strip">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+          </svg>
+          <span><strong>Your files never leave your device.</strong> No accounts, no cookies, no server uploads.</span>
+        </div>
+      </div>
+
+      <!-- Error State -->
+      <div id="error-banner" class="error-banner" role="alert" hidden>
+        <div class="error-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"/>
+            <line x1="12" y1="8" x2="12" y2="12"/>
+            <line x1="12" y1="16" x2="12.01" y2="16"/>
+          </svg>
+        </div>
+        <div class="error-copy">
+          <p id="error-message" class="error-message"></p>
+          <span id="error-code" class="error-code"></span>
+        </div>
+        <button type="button" id="error-dismiss" class="error-dismiss" aria-label="Dismiss error">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M18 6 6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Loading Skeleton Shimmer Card -->
+      <div id="loading-card" class="loading-card glass-panel" role="status" aria-live="polite" hidden>
+        <div class="loading-steps">
+          <span class="step-pill is-active" data-step="validate">Validating</span>
+          <span class="step-sep"></span>
+          <span class="step-pill" data-step="resolve">Resolving X Post</span>
+          <span class="step-sep"></span>
+          <span class="step-pill" data-step="fetch">Loading Media</span>
+        </div>
+
+        <div class="skeleton-frame shimmer">
+          <div class="skeleton-pulse-ring"></div>
+        </div>
+
+        <div class="skeleton-meta">
+          <div class="skeleton-line shimmer w-40"></div>
+          <div class="skeleton-line shimmer w-24"></div>
+        </div>
+
+        <div class="loading-footer">
+          <span id="loading-status-text" class="loading-status-text">Checking post link…</span>
+          <button type="button" id="cancel-btn" class="text-btn">Cancel</button>
+        </div>
+      </div>
+
+      <!-- Result Preview Card -->
+      <article id="result-card" class="result-card glass-panel" hidden>
+        <div class="result-topbar">
+          <div class="result-badge">
+            <span class="success-check" aria-hidden="true">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="20 6 9 17 4 12"/>
+              </svg>
+            </span>
+            <span id="result-status-label">Ready for Instagram</span>
+          </div>
+
+          <button type="button" id="reset-btn" class="text-btn">Convert another</button>
+        </div>
+
+        <div class="media-stage">
+          <video
+            id="preview-video"
+            autoplay
+            loop
+            muted
+            playsinline
+            controls
+            preload="auto"
+          ></video>
+        </div>
+
+        <div class="result-body">
+          <div class="meta-chips" id="meta-chips">
+            <span class="meta-chip" id="chip-type">GIF</span>
+            <span class="meta-chip" id="chip-dims">—</span>
+            <span class="meta-chip" id="chip-duration">—</span>
+            <span class="meta-chip" id="chip-size">—</span>
+          </div>
+
+          <!-- Primary CTA: Download MP4 for Instagram -->
+          <div class="primary-actions">
+            <button type="button" id="download-mp4-btn" class="btn btn-instagram">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="7 10 12 15 17 10"/>
+                <line x1="12" y1="15" x2="12" y2="3"/>
+              </svg>
+              <span id="download-mp4-label">Download MP4 for Instagram</span>
+            </button>
+
+            <a
+              id="direct-mp4-fallback"
+              class="direct-fallback-link"
+              href="#"
+              target="_blank"
+              rel="noopener noreferrer"
+              hidden
+            >
+              Direct MP4 link (open / save directly)
+            </a>
+          </div>
+
+          <!-- Secondary Actions: Convert to GIF + Native Share -->
+          <div class="secondary-actions">
+            <button type="button" id="convert-gif-btn" class="btn btn-surface">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2" y="4" width="20" height="16" rx="2"/>
+                <path d="M8 10h2v4H8zM14 10h2"/>
+              </svg>
+              <span id="convert-gif-label">Convert to Looping GIF</span>
+            </button>
+
+            <button type="button" id="share-btn" class="btn btn-surface">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/>
+                <polyline points="16 6 12 2 8 6"/>
+                <line x1="12" y1="2" x2="12" y2="15"/>
+              </svg>
+              <span id="share-btn-label">Share to Instagram</span>
+            </button>
+          </div>
+
+          <!-- In-Browser FFmpeg GIF Progress Panel -->
+          <div id="gif-progress-panel" class="gif-progress" hidden>
+            <div class="gif-progress-head">
+              <span id="gif-stage-text">Loading FFmpeg engine…</span>
+              <span id="gif-pct-text" class="tabular">0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="gif-progress-fill" class="progress-fill" style="width: 4%"></div>
+            </div>
+          </div>
+
+          <!-- Inline Action Toast / Feedback -->
+          <p id="result-notice" class="result-notice" role="status" hidden></p>
+
+          <!-- Instagram Upload Hint -->
+          <div class="ig-tip">
+            <strong>Why MP4 for Instagram?</strong> Instagram Feed, Reels, and Stories reject <code>.gif</code> uploads. X already stores GIFs as crisp H.264 MP4s — download the MP4 and post it straight to Instagram, or convert to a true looping <code>.gif</code> locally in your browser.
+          </div>
+        </div>
+      </article>
     </section>
 
-    <section class="card converter-card">
-      <form id="convert-form" novalidate>
-        <label for="url-input" class="field-label">X post link</label>
-        <div class="input-row">
-          <input id="url-input" type="url" inputmode="url" autocomplete="off" spellcheck="false"
-                 placeholder="https://x.com/user/status/1234567890">
-          <button id="convert-btn" type="submit">Convert</button>
-        </div>
-        <p class="hint">Works with public animated-GIF and video posts on x.com / twitter.com.</p>
-      </form>
+    <!-- Optional Mid-Page Banner Adsterra Slot (auto-collapses when empty) -->
+    <div id="ad-slot-mid" class="ad-slot ad-slot--banner" data-ad-slot="mid-banner" aria-label="Advertisement"></div>
 
-      <div id="status" class="status hidden" role="status"></div>
-      <div id="error" class="error hidden" role="alert"></div>
+    <!-- HOW IT WORKS -->
+    <section id="how-it-works" class="section">
+      <div class="section-head">
+        <span class="section-eyebrow">Workflow</span>
+        <h2 class="section-title">Three steps. Zero friction.</h2>
+      </div>
 
-      <div id="result" class="result hidden">
-        <div class="preview-wrap">
-          <video id="preview" autoplay loop muted playsinline controls></video>
-        </div>
-        <p id="result-meta" class="result-meta"></p>
-        <p id="video-note" class="video-note hidden">This post is a regular video, not an animated GIF — the MP4 download works as-is, and GIF conversion still works too.</p>
-
-        <div class="actions">
-          <button id="download-mp4-btn" class="btn btn-primary" type="button">Download MP4 <span class="btn-sub">for Instagram</span></button>
-          <button id="download-gif-btn" class="btn btn-secondary" type="button">Convert &amp; Download GIF</button>
-          <button id="share-btn" class="btn btn-ghost" type="button">Share</button>
+      <div class="steps-grid">
+        <div class="step-card glass-panel">
+          <span class="step-num">01</span>
+          <h3>Copy any X link</h3>
+          <p>Tap Share → Copy Link on any public X (Twitter) GIF or short video post (up to 10 seconds).</p>
         </div>
 
-        <div id="gif-progress" class="gif-progress hidden">
-          <div class="progress-track"><div id="progress-bar" class="progress-bar"></div></div>
-          <p id="progress-text" class="progress-text">Loading GIF engine…</p>
+        <div class="step-card glass-panel">
+          <span class="step-num">02</span>
+          <h3>Instant preview</h3>
+          <p>X2GIF resolves the direct media stream in your browser and shows a live looping preview immediately.</p>
         </div>
-        <p id="action-note" class="action-note hidden"></p>
+
+        <div class="step-card glass-panel">
+          <span class="step-num">03</span>
+          <h3>Save MP4 or GIF</h3>
+          <p>Download the MP4 straight for Instagram Reels &amp; Stories, or encode a real palette-optimized <code>.gif</code> locally.</p>
+        </div>
       </div>
     </section>
 
-    <section class="card how">
-      <h2>How it works</h2>
-      <ol>
-        <li>Copy the link of a public X post with an animated GIF.</li>
-        <li>Paste it above and hit <strong>Convert</strong>.</li>
-        <li>Download the <strong>MP4</strong> to post it on Instagram, or convert it to a <strong>GIF</strong> right here in your browser.</li>
-      </ol>
-      <p class="privacy">No account needed. We never ask for your X login, and your files never leave your device — conversion runs 100% locally.</p>
+    <!-- FAQ (SEO: download Twitter GIF, X GIF to MP4 for Instagram) -->
+    <section id="faq" class="section">
+      <div class="section-head">
+        <span class="section-eyebrow">FAQ</span>
+        <h2 class="section-title">Questions, answered.</h2>
+      </div>
+
+      <div class="faq-list">
+        <details class="faq-item glass-panel" open>
+          <summary>
+            <span>How do I convert an X GIF to MP4 for Instagram?</span>
+            <svg class="faq-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="6 9 12 15 18 9"/></svg>
+          </summary>
+          <p>
+            Instagram doesn’t allow uploading raw <code>.gif</code> files to Feed, Reels, or Stories. Simply paste the public X post link above and tap <strong>Download MP4 for Instagram</strong>. Because X natively encodes GIFs as silent H.264 MP4s, you get original quality immediately with zero re-compression.
+          </p>
+        </details>
+
+        <details class="faq-item glass-panel">
+          <summary>
+            <span>How do I download a Twitter GIF as a real looping .gif file?</span>
+            <svg class="faq-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="6 9 12 15 18 9"/></svg>
+          </summary>
+          <p>
+            After extracting your post, tap <strong>Convert to Looping GIF</strong>. X2GIF runs FFmpeg WebAssembly directly inside your browser using two-pass palette generation and Bayer dithering to produce a crisp, infinitely looping <code>.gif</code> under 10 MB.
+          </p>
+        </details>
+
+        <details class="faq-item glass-panel">
+          <summary>
+            <span>Are my links or downloaded files stored on a server?</span>
+            <svg class="faq-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="6 9 12 15 18 9"/></svg>
+          </summary>
+          <p>
+            No. X2GIF is a 100% static client-side web app with no backend server, no database, no cookies, and no analytics. Your files never leave your device.
+          </p>
+        </details>
+
+        <details class="faq-item glass-panel">
+          <summary>
+            <span>Why can’t I download from private accounts or long videos?</span>
+            <svg class="faq-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="6 9 12 15 18 9"/></svg>
+          </summary>
+          <p>
+            X2GIF respects account privacy and only works with public X posts. Clips are capped at 10 seconds and 30 MB so in-browser GIF encoding stays fast and never crashes mobile browsers.
+          </p>
+        </details>
+      </div>
     </section>
 
-    <!-- AD SLOT: sidebar/banner — second placement, paste ad network code inside this container -->
-    <div id="ad-slot-mid" class="ad-slot" data-ad-slot="sidebar"></div>
-    <!-- /AD SLOT -->
+    <!-- DONATE SECTION -->
+    <section id="donate" class="section">
+      <div class="donate-card glass-panel">
+        <div class="donate-head">
+          <span class="section-eyebrow">Support X2GIF</span>
+          <h2 class="section-title">Free forever. No paywalls.</h2>
+          <p class="donate-desc">
+            X2GIF runs with zero paywalls and zero user tracking. If it saved you time, you can tip via crypto — QR codes are generated 100% locally in your browser.
+          </p>
+        </div>
 
-    <section class="card donate" id="donate">
-      <h2>Support X2GIF</h2>
-      <p class="sub small">X2GIF is free and has no paywall. If it saved you a minute, a small crypto tip keeps it alive.</p>
-      <ul class="wallets">
-        <li><span class="coin">BTC</span><code class="wallet" data-wallet="btc">bc1q80agtyja544uj3ukuh8hahw7cd0m85rac6zd4r</code><button type="button" class="copy-btn" data-copy="btc">Copy</button></li>
-        <li><span class="coin">USDT · TRC20</span><code class="wallet" data-wallet="usdt">TYZCgK8uBcPViEZhabFT3cuDaDj7qUMp58</code><button type="button" class="copy-btn" data-copy="usdt">Copy</button></li>
-        <li><span class="coin">SOL</span><code class="wallet" data-wallet="sol">H6NjysNSTqtgwdGbrUNoD8i4KKr4oJZKabBtRQy7HJMk</code><button type="button" class="copy-btn" data-copy="sol">Copy</button></li>
-      </ul>
+        <div class="coin-tabs" role="tablist" aria-label="Donation currencies">
+          <button type="button" class="coin-tab is-active" role="tab" aria-selected="true" data-coin="btc">
+            <span class="coin-dot coin-dot--btc"></span>Bitcoin (BTC)
+          </button>
+          <button type="button" class="coin-tab" role="tab" aria-selected="false" data-coin="usdt">
+            <span class="coin-dot coin-dot--usdt"></span>USDT (TRC20)
+          </button>
+          <button type="button" class="coin-tab" role="tab" aria-selected="false" data-coin="sol">
+            <span class="coin-dot coin-dot--sol"></span>Solana (SOL)
+          </button>
+        </div>
+
+        <div class="donate-panel">
+          <div class="qr-wrap" id="donate-qr" aria-label="Wallet QR code"></div>
+
+          <div class="donate-details">
+            <div class="donate-network" id="donate-network">Bitcoin Native SegWit (BTC)</div>
+            <div class="address-box">
+              <code id="donate-address">bc1q80agtyja544uj3ukuh8hahw7cd0m85rac6zd4r</code>
+            </div>
+            <button type="button" id="copy-address-btn" class="btn btn-secondary btn-copy">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="9" y="9" width="13" height="13" rx="2"/>
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+              </svg>
+              <span id="copy-address-label">Copy Address</span>
+            </button>
+          </div>
+        </div>
+      </div>
     </section>
   </main>
 
-  <footer>
-    <p>X2GIF · Public X animated GIFs only · Files are processed locally in your browser</p>
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <strong>X2GIF</strong> · X GIFs to MP4 for Instagram &amp; Looping GIFs
+      </div>
+      <p class="footer-note">
+        100% client-side · No cookies · No analytics · Your files never leave your device. Not affiliated with X Corp. or Instagram.
+      </p>
+    </div>
   </footer>
-</div>
 
-<script src="app.js"></script>
+  <script type="module" src="./app.js"></script>
 </body>
 </html>

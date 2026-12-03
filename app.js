@@ -1,564 +1,525 @@
-'use strict';
+import { fetchMp4BlobWithFallback, resolveXPostMedia } from './lib/resolver.js';
+import { LIMITS, parseXPostUrl, X2GifError } from './lib/url.js';
+import { browserFFmpeg } from './vendor/ffmpeg-client.js';
+import { generateQrSvg } from './vendor/qrcode.js';
 
-/* X2GIF — fully static, zero-server.
- * Flow: parse X URL -> FxTwitter API -> (fallback) VxTwitter API -> direct
- * video.twimg.com MP4 (all CORS-open) -> preview / MP4 download / in-browser
- * GIF conversion with ffmpeg.wasm (lazy-loaded, single-thread core). */
-
-// ---------------------------------------------------------------------------
-// URL parsing — mirrors packages/shared/src/url.ts in ../code
-// ---------------------------------------------------------------------------
-var ALLOWED_X_HOSTNAMES = new Set([
-  'x.com',
-  'www.x.com',
-  'twitter.com',
-  'www.twitter.com',
-]);
-
-var USER_STATUS_REGEX =
-  /^\/([A-Za-z0-9_]{1,15})\/status(?:es)?\/(\d{1,20})(?:\/(?:photo|video)\/\d+)?\/?$/;
-var INTERNAL_STATUS_REGEX = /^\/i\/(?:web\/)?status\/(\d{1,20})\/?$/;
-
-function parseXPostUrl(rawInput) {
-  var trimmed = String(rawInput || '').trim();
-  if (!trimmed || trimmed.length > 2048) {
-    throw new Error('Please paste an X post link.');
-  }
-
-  var parsed;
-  try {
-    parsed = new URL(trimmed);
-  } catch (e) {
-    throw new Error('That does not look like a valid URL.');
-  }
-
-  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-    throw new Error('Only http(s) X post URLs are supported.');
-  }
-  if (parsed.username || parsed.password) {
-    throw new Error('URLs with embedded credentials are not allowed.');
-  }
-  if (parsed.port && parsed.port !== '443' && parsed.port !== '80') {
-    throw new Error('Custom ports are not allowed.');
-  }
-
-  var hostname = parsed.hostname.toLowerCase();
-  if (!ALLOWED_X_HOSTNAMES.has(hostname)) {
-    throw new Error('Only x.com and twitter.com post URLs are supported.');
-  }
-
-  var userMatch = USER_STATUS_REGEX.exec(parsed.pathname);
-  if (userMatch) {
-    return { username: userMatch[1], postId: userMatch[2] };
-  }
-
-  var internalMatch = INTERNAL_STATUS_REGEX.exec(parsed.pathname);
-  if (internalMatch) {
-    return { username: null, postId: internalMatch[1] };
-  }
-
-  throw new Error(
-    'URL must point to a specific X post (for example, https://x.com/user/status/123456789).'
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Resolvers — FxTwitter first, VxTwitter fallback
-// Returns: { kind: 'gif'|'video', mp4Url, width, height, thumbnailUrl }
-// ---------------------------------------------------------------------------
-function pickFxMedia(data) {
-  var tweet = data && data.tweet;
-  var all = tweet && tweet.media && tweet.media.all;
-  if (!Array.isArray(all) || all.length === 0) return null;
-
-  var gif = null;
-  var video = null;
-  var hasPhoto = false;
-  for (var i = 0; i < all.length; i++) {
-    var m = all[i];
-    if (!m || !m.url) continue;
-    if (m.type === 'gif' && !gif) gif = m;
-    else if (m.type === 'video' && !video) video = m;
-    else if (m.type === 'photo') hasPhoto = true;
-  }
-  var chosen = gif || video;
-  if (!chosen) return hasPhoto ? { photoOnly: true } : null;
-  return {
-    kind: gif ? 'gif' : 'video',
-    mp4Url: chosen.url,
-    width: chosen.width || 0,
-    height: chosen.height || 0,
-    thumbnailUrl: chosen.thumbnail_url || '',
-  };
-}
-
-function pickVxMedia(data) {
-  var extended = data && data.media_extended;
-  var gif = null;
-  var video = null;
-  if (Array.isArray(extended)) {
-    for (var i = 0; i < extended.length; i++) {
-      var m = extended[i];
-      if (!m || !m.url) continue;
-      if (m.type === 'gif' && !gif) gif = m;
-      else if (m.type === 'video' && !video) video = m;
-    }
-  }
-  var chosen = gif || video;
-  if (!chosen) {
-    // VxTwitter returns photos in mediaURLs with no media_extended entries.
-    var urls = data && data.mediaURLs;
-    if (Array.isArray(urls) && urls.length > 0) return { photoOnly: true };
-    return null;
-  }
-  return {
-    kind: gif ? 'gif' : 'video',
-    mp4Url: chosen.url,
-    width: (chosen.size && chosen.size.width) || 0,
-    height: (chosen.size && chosen.size.height) || 0,
-    thumbnailUrl: chosen.thumbnail_url || '',
-  };
-}
-
-async function fetchJson(url) {
-  var res = await fetch(url, { headers: { Accept: 'application/json' } });
-  if (!res.ok) throw new Error('HTTP ' + res.status);
-  return res.json();
-}
-
-async function resolvePost(username, postId) {
-  var user = username || 'i';
-  var errors = [];
-
-  try {
-    var fx = await fetchJson(
-      'https://api.fxtwitter.com/' + encodeURIComponent(user) + '/status/' + postId
-    );
-    var fxMedia = pickFxMedia(fx);
-    if (fxMedia && fxMedia.mp4Url) return fxMedia;
-    if (fxMedia && fxMedia.photoOnly) {
-      throw new Error('PHOTO_ONLY');
-    }
-    errors.push('fxtwitter: no media');
-  } catch (e) {
-    if (e.message === 'PHOTO_ONLY') throw e;
-    errors.push('fxtwitter: ' + e.message);
-  }
-
-  try {
-    var vx = await fetchJson(
-      'https://api.vxtwitter.com/' + encodeURIComponent(user) + '/status/' + postId
-    );
-    var vxMedia = pickVxMedia(vx);
-    if (vxMedia && vxMedia.mp4Url) return vxMedia;
-    if (vxMedia && vxMedia.photoOnly) {
-      throw new Error('PHOTO_ONLY');
-    }
-    errors.push('vxtwitter: no media');
-  } catch (e) {
-    if (e.message === 'PHOTO_ONLY') throw e;
-    errors.push('vxtwitter: ' + e.message);
-  }
-
-  console.warn('X2GIF resolver errors:', errors.join(' | '));
-  throw new Error('NOT_FOUND');
-}
-
-// ---------------------------------------------------------------------------
-// Download / share helpers — pattern mirrors apps/web/src/lib/share.ts
-// ---------------------------------------------------------------------------
-function triggerBlobDownload(blob, filename) {
-  var objectUrl = URL.createObjectURL(blob);
-  var anchor = document.createElement('a');
-  anchor.href = objectUrl;
-  anchor.download = filename;
-  anchor.rel = 'noopener';
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  setTimeout(function () { URL.revokeObjectURL(objectUrl); }, 10000);
-}
-
-function supportsFileSharing() {
-  return (
-    typeof navigator !== 'undefined' &&
-    typeof navigator.share === 'function' &&
-    typeof navigator.canShare === 'function'
-  );
-}
-
-async function shareOrDownloadFile(blob, filename, mimeType) {
-  var file = new File([blob], filename, { type: mimeType });
-  if (supportsFileSharing()) {
-    var shareData = { files: [file], title: 'X2GIF Animation' };
-    if (navigator.canShare(shareData)) {
-      try {
-        await navigator.share(shareData);
-        return 'Shared via your device share sheet.';
-      } catch (err) {
-        if (err instanceof DOMException && err.name === 'AbortError') {
-          return 'Share cancelled.';
-        }
-        // fall through to download fallback
-      }
-    }
-  }
-  triggerBlobDownload(blob, filename);
-  return 'Native file sharing is not supported here — downloaded the file instead, so you can post it from your gallery.';
-}
-
-// ---------------------------------------------------------------------------
-// State + DOM
-// ---------------------------------------------------------------------------
-var MAX_SOURCE_BYTES = 30 * 1024 * 1024; // mirrors server MAX_SOURCE_SIZE_BYTES
-var MAX_GIF_BYTES = 10 * 1024 * 1024;    // mirrors server MAX_OUTPUT_GIF_BYTES
-
-var state = {
-  postId: null,
-  media: null,        // resolver result
-  sourceBlob: null,   // fetched MP4 blob (cached across actions)
-  gifBlob: null,      // converted GIF blob (cached)
-  busy: false,
+// ---------- Public Donation Addresses (exact) ----------
+const DONATE_WALLETS = {
+  btc: {
+    network: 'Bitcoin Native SegWit (BTC)',
+    address: 'bc1q80agtyja544uj3ukuh8hahw7cd0m85rac6zd4r',
+  },
+  usdt: {
+    network: 'USDT · Tron Network (TRC20)',
+    address: 'TYZCgK8uBcPViEZhabFT3cuDaDj7qUMp58',
+  },
+  sol: {
+    network: 'Solana (SOL)',
+    address: 'H6NjysNSTqtgwdGbrUNoD8i4KKr4oJZKabBtRQy7HJMk',
+  },
 };
 
-var els = {};
-function el(id) { return document.getElementById(id); }
+// ---------- DOM References ----------
+const form = document.getElementById('convert-form');
+const urlInput = document.getElementById('url-input');
+const clearBtn = document.getElementById('clear-btn');
+const pasteBtn = document.getElementById('paste-btn');
+const convertBtn = document.getElementById('convert-btn');
 
-function showStatus(text) {
-  els.status.textContent = text || '';
-  els.status.classList.toggle('hidden', !text);
-}
-function showError(text) {
-  els.error.textContent = text || '';
-  els.error.classList.toggle('hidden', !text);
-}
-function showNote(text) {
-  els.actionNote.textContent = text || '';
-  els.actionNote.classList.toggle('hidden', !text);
-}
-function setButtonsDisabled(disabled) {
-  var buttons = [els.convertBtn, els.downloadMp4Btn, els.downloadGifBtn, els.shareBtn];
-  for (var i = 0; i < buttons.length; i++) {
-    if (buttons[i]) buttons[i].disabled = !!disabled;
-  }
-}
+const errorBanner = document.getElementById('error-banner');
+const errorMessageEl = document.getElementById('error-message');
+const errorCodeEl = document.getElementById('error-code');
+const errorDismissBtn = document.getElementById('error-dismiss');
+
+const loadingCard = document.getElementById('loading-card');
+const loadingStatusText = document.getElementById('loading-status-text');
+const cancelBtn = document.getElementById('cancel-btn');
+const stepPills = {
+  validate: document.querySelector('[data-step="validate"]'),
+  resolve: document.querySelector('[data-step="resolve"]'),
+  fetch: document.querySelector('[data-step="fetch"]'),
+};
+
+const resultCard = document.getElementById('result-card');
+const resetBtn = document.getElementById('reset-btn');
+const previewVideo = document.getElementById('preview-video');
+const chipType = document.getElementById('chip-type');
+const chipDims = document.getElementById('chip-dims');
+const chipDuration = document.getElementById('chip-duration');
+const chipSize = document.getElementById('chip-size');
+
+const downloadMp4Btn = document.getElementById('download-mp4-btn');
+const downloadMp4Label = document.getElementById('download-mp4-label');
+const directMp4Fallback = document.getElementById('direct-mp4-fallback');
+
+const convertGifBtn = document.getElementById('convert-gif-btn');
+const convertGifLabel = document.getElementById('convert-gif-label');
+const shareBtn = document.getElementById('share-btn');
+const shareBtnLabel = document.getElementById('share-btn-label');
+
+const gifProgressPanel = document.getElementById('gif-progress-panel');
+const gifStageText = document.getElementById('gif-stage-text');
+const gifPctText = document.getElementById('gif-pct-text');
+const gifProgressFill = document.getElementById('gif-progress-fill');
+const resultNotice = document.getElementById('result-notice');
+
+// Donate DOM
+const coinTabs = Array.from(document.querySelectorAll('.coin-tab'));
+const donateQr = document.getElementById('donate-qr');
+const donateNetwork = document.getElementById('donate-network');
+const donateAddress = document.getElementById('donate-address');
+const copyAddressBtn = document.getElementById('copy-address-btn');
+const copyAddressLabel = document.getElementById('copy-address-label');
+
+// ---------- App State ----------
+let activeAbort = null;
+let currentState = null; // { postId, resolved, mp4Blob, mp4ObjectUrl, gifBlob, gifSizeBytes }
+let activeCoin = 'btc';
+let isConvertingGif = false;
+
 function formatBytes(bytes) {
-  if (!bytes && bytes !== 0) return '';
-  if (bytes < 1024) return bytes + ' B';
-  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
-  return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+  if (!bytes || bytes < 0) return '—';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-// Fetch (and cache) the source MP4 blob from video.twimg.com (CORS-open).
-async function getSourceBlob() {
-  if (state.sourceBlob) return state.sourceBlob;
-  var res = await fetch(state.media.mp4Url);
-  if (!res.ok) throw new Error('Could not download the video from X (HTTP ' + res.status + ').');
-  var blob = await res.blob();
-  if (blob.size > MAX_SOURCE_BYTES) {
-    throw new Error(
-      'This video is too large (' + formatBytes(blob.size) + '). X2GIF supports sources up to ' +
-      formatBytes(MAX_SOURCE_BYTES) + '.'
-    );
-  }
-  state.sourceBlob = blob;
-  return blob;
+function triggerBlobDownload(blob, filename) {
+  const objectUrl = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = objectUrl;
+  a.download = filename;
+  a.rel = 'noopener';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000);
 }
 
-// ---------------------------------------------------------------------------
-// GIF conversion — ffmpeg.wasm, lazy-loaded on first click.
-// Single-threaded @ffmpeg/core (no COOP/COEP headers required).
-// ---------------------------------------------------------------------------
-var FFMPEG_VERSIONS = {
-  ffmpeg: '0.12.15',
-  core: '0.12.10',
-  util: '0.12.2',
-};
-var CDN_BASE = 'https://unpkg.com';
-
-var ffmpegInstance = null;
-var ffmpegLoadPromise = null;
-var progressBase = 0; // 0 for palette pass, 0.5 for paletteuse pass
-
-function setProgress(fraction, text) {
-  var pct = Math.max(0, Math.min(100, Math.round(fraction * 100)));
-  els.progressBar.style.width = pct + '%';
-  if (text) els.progressText.textContent = text;
-  return pct;
-}
-
-async function loadFfmpeg() {
-  if (ffmpegInstance) return ffmpegInstance;
-  if (ffmpegLoadPromise) return ffmpegLoadPromise;
-
-  ffmpegLoadPromise = (async function () {
-    setProgress(0, 'Loading GIF engine (one-time download, ~30 MB)…');
-    // Self-hosted @ffmpeg/ffmpeg + @ffmpeg/util ESM builds (vendor/): importing
-    // them from a CDN breaks GIF conversion, because the FFmpeg class spawns
-    // its worker from a URL relative to its own module — cross-origin workers
-    // are blocked by browsers. Same-origin vendor files make it just work.
-    var ffmpegMod = await import('./vendor/ffmpeg/index.js');
-    var utilMod = await import('./vendor/util/index.js');
-    var toBlobURL = utilMod.toBlobURL;
-
-    var ff = new ffmpegMod.FFmpeg();
-    ff.on('progress', function (event) {
-      var overall = progressBase + (event.progress || 0) * 0.5;
-      var pct = setProgress(overall);
-      els.progressText.textContent =
-        (progressBase === 0 ? 'Building colour palette… ' : 'Rendering GIF… ') + pct + '%';
-    });
-
-    var coreBase = CDN_BASE + '/@ffmpeg/core@' + FFMPEG_VERSIONS.core + '/dist/esm';
-    await ff.load({
-      coreURL: await toBlobURL(coreBase + '/ffmpeg-core.js', 'text/javascript'),
-      wasmURL: await toBlobURL(coreBase + '/ffmpeg-core.wasm', 'application/wasm'),
-    });
-
-    ffmpegInstance = ff;
-    return ff;
-  })();
-
-  return ffmpegLoadPromise;
-}
-
-// Same recipe as the server (apps/api/src/media/ffmpeg.ts generateGif):
-// two-pass palettegen/paletteuse, fps 15, scale min(480,iw) lanczos, -loop 0,
-// stepping down to fps12/360 and fps10/280 while output exceeds 10 MB.
-async function convertToGif(sourceBlob) {
-  var ff = await loadFfmpeg();
-  var utilMod = await import('./vendor/util/index.js');
-  var fetchFile = utilMod.fetchFile;
-
-  await ff.writeFile('input.mp4', await fetchFile(sourceBlob));
-
-  var attempts = [
-    { fps: 15, maxWidth: 480 },
-    { fps: 12, maxWidth: 360 },
-    { fps: 10, maxWidth: 280 },
-  ];
-
-  try {
-    for (var i = 0; i < attempts.length; i++) {
-      var attempt = attempts[i];
-      var baseFilter =
-        'fps=' + attempt.fps + ",scale='min(" + attempt.maxWidth + ",iw)':-1:flags=lanczos";
-
-      progressBase = 0;
-      setProgress(0, 'Building colour palette… 0%');
-      await ff.exec([
-        '-i', 'input.mp4',
-        '-vf', baseFilter + ',palettegen=stats_mode=diff',
-        'palette.png',
-      ]);
-
-      progressBase = 0.5;
-      setProgress(0.5, 'Rendering GIF… 50%');
-      await ff.exec([
-        '-i', 'input.mp4',
-        '-i', 'palette.png',
-        '-lavfi', baseFilter + '[x];[x][1:v]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle',
-        '-loop', '0',
-        'output.gif',
-      ]);
-
-      var data = await ff.readFile('output.gif');
-      var blob = new Blob([data], { type: 'image/gif' });
-      if (blob.size <= MAX_GIF_BYTES) {
-        setProgress(1, 'Done — GIF is ' + formatBytes(blob.size) + '.');
-        return blob;
-      }
-      // Too big — step down and retry (mirrors the server behaviour).
-      await ff.deleteFile('output.gif').catch(function () {});
-    }
-    throw new Error(
-      'The GIF came out larger than ' + formatBytes(MAX_GIF_BYTES) +
-      ' even at the smallest size. Try the MP4 instead — Instagram prefers it anyway.'
-    );
-  } finally {
-    progressBase = 0;
-    for (var f = 0; f < 3; f++) {
-      var name = ['input.mp4', 'palette.png', 'output.gif'][f];
-      try { await ff.deleteFile(name); } catch (e) { /* already gone */ }
-    }
+function revokeCurrentUrls() {
+  if (currentState?.mp4ObjectUrl) {
+    URL.revokeObjectURL(currentState.mp4ObjectUrl);
   }
 }
 
-// ---------------------------------------------------------------------------
-// Main flow
-// ---------------------------------------------------------------------------
-async function handleConvertSubmit(event) {
-  event.preventDefault();
-  if (state.busy) return;
+function showError(code, message) {
+  errorCodeEl.textContent = code;
+  errorMessageEl.textContent = message;
+  errorBanner.hidden = false;
+}
 
-  showError('');
-  showNote('');
-  els.result.classList.add('hidden');
-  state.media = null;
-  state.sourceBlob = null;
-  state.gifBlob = null;
-  state.postId = null;
+function hideError() {
+  errorBanner.hidden = true;
+}
 
-  var parsed;
+function showNotice(text) {
+  resultNotice.textContent = text;
+  resultNotice.hidden = false;
+}
+
+function hideNotice() {
+  resultNotice.hidden = true;
+}
+
+function setLoadingStep(step, text) {
+  const order = ['validate', 'resolve', 'fetch'];
+  const idx = order.indexOf(step);
+  order.forEach((key, i) => {
+    const el = stepPills[key];
+    if (!el) return;
+    el.classList.toggle('is-done', i < idx);
+    el.classList.toggle('is-active', i === idx);
+  });
+  loadingStatusText.textContent = text;
+}
+
+function setBusy(busy) {
+  convertBtn.disabled = busy;
+  pasteBtn.disabled = busy;
+  urlInput.disabled = busy;
+}
+
+function updateClearButton() {
+  clearBtn.hidden = urlInput.value.trim().length === 0;
+}
+
+// ---------- Core Extraction Workflow ----------
+async function handleExtract(e) {
+  e.preventDefault();
+  hideError();
+  hideNotice();
+
+  let parsed;
   try {
-    parsed = parseXPostUrl(els.urlInput.value);
-  } catch (e) {
-    showError(e.message);
+    parsed = parseXPostUrl(urlInput.value);
+  } catch (err) {
+    showError(err.code || 'INVALID_URL', err.message);
+    urlInput.focus();
     return;
   }
-  state.postId = parsed.postId;
 
-  state.busy = true;
-  setButtonsDisabled(true);
-  showStatus('Finding that post on X…');
+  activeAbort?.abort();
+  activeAbort = new AbortController();
+  const { signal } = activeAbort;
+
+  revokeCurrentUrls();
+  currentState = null;
+  isConvertingGif = false;
+
+  resultCard.hidden = true;
+  gifProgressPanel.hidden = true;
+  loadingCard.hidden = false;
+  setBusy(true);
+  setLoadingStep('validate', 'Post URL validated…');
 
   try {
-    var media = await resolvePost(parsed.username, parsed.postId);
-    state.media = media;
+    setLoadingStep('resolve', 'Resolving public X post media…');
+    const resolved = await resolveXPostMedia(parsed, signal);
+    if (signal.aborted) return;
 
-    els.preview.src = media.mp4Url;
-    if (media.thumbnailUrl) els.preview.poster = media.thumbnailUrl;
-    els.preview.load();
+    setLoadingStep('fetch', 'Fetching MP4 stream from X CDN…');
+    const mp4Blob = await fetchMp4BlobWithFallback(resolved);
+    if (signal.aborted) return;
 
-    var dims = media.width && media.height ? media.width + '×' + media.height : 'unknown size';
-    els.resultMeta.textContent =
-      (media.kind === 'gif' ? 'Animated GIF post' : 'Video post') + ' · ' + dims +
-      ' · Post ' + parsed.postId;
-    els.videoNote.classList.toggle('hidden', media.kind !== 'video');
-    els.result.classList.remove('hidden');
-    showStatus('');
-  } catch (e) {
-    showStatus('');
-    if (e.message === 'PHOTO_ONLY') {
-      showError('That post only contains photos — there is no GIF or video to convert. Try a post with an animated GIF.');
-    } else if (e.message === 'NOT_FOUND') {
-      showError('Could not find that post. It may be private, deleted, or X is rate-limiting right now. Check the link and try again.');
+    const mp4ObjectUrl = mp4Blob ? URL.createObjectURL(mp4Blob) : null;
+
+    currentState = {
+      postId: parsed.postId,
+      resolved,
+      mp4Blob,
+      mp4ObjectUrl,
+      gifBlob: null,
+      gifSizeBytes: null,
+    };
+
+    // Populate live preview — plays from blob URL (instant, zero re-fetch) or direct twimg URL fallback
+    previewVideo.src = mp4ObjectUrl || resolved.mp4Url;
+    previewVideo.poster = resolved.thumbnailUrl || '';
+    previewVideo.load();
+    previewVideo.play().catch(() => {});
+
+    // Populate metadata chips (and refine from real video metadata once loaded)
+    chipType.textContent = resolved.mediaType === 'gif' ? 'X GIF · MP4' : 'X VIDEO · MP4';
+    chipDims.textContent =
+      resolved.width && resolved.height ? `${resolved.width}×${resolved.height}` : 'HD';
+    chipDuration.textContent =
+      typeof resolved.durationSeconds === 'number' && resolved.durationSeconds > 0
+        ? `${resolved.durationSeconds.toFixed(1)}s`
+        : 'Loop';
+    chipSize.textContent = mp4Blob ? formatBytes(mp4Blob.size) : 'Stream';
+
+    // Update buttons
+    downloadMp4Label.textContent = mp4Blob
+      ? `Download MP4 for Instagram (${formatBytes(mp4Blob.size)})`
+      : 'Download MP4 for Instagram';
+
+    if (!mp4Blob) {
+      directMp4Fallback.href = resolved.mp4Url;
+      directMp4Fallback.hidden = false;
     } else {
-      showError('Something went wrong while fetching that post. Check your connection and try again.');
-      console.warn('X2GIF resolve failed:', e);
+      directMp4Fallback.hidden = true;
     }
-  } finally {
-    state.busy = false;
-    setButtonsDisabled(false);
+
+    convertGifBtn.disabled = false;
+    convertGifLabel.textContent = 'Convert to Looping GIF';
+    shareBtnLabel.textContent =
+      typeof navigator.share === 'function' && typeof navigator.canShare === 'function'
+        ? 'Share to Instagram'
+        : 'Save File';
+
+    loadingCard.hidden = true;
+    resultCard.hidden = false;
+    setBusy(false);
+
+    // Check actual decoded video duration & dimensions once metadata loads
+    previewVideo.onloadedmetadata = () => {
+      if (!currentState || currentState.postId !== parsed.postId) return;
+      if (previewVideo.videoWidth && previewVideo.videoHeight) {
+        chipDims.textContent = `${previewVideo.videoWidth}×${previewVideo.videoHeight}`;
+      }
+      if (Number.isFinite(previewVideo.duration) && previewVideo.duration > 0) {
+        chipDuration.textContent = `${previewVideo.duration.toFixed(1)}s`;
+        if (previewVideo.duration > LIMITS.MAX_SOURCE_DURATION_SECONDS) {
+          showNotice(
+            `This video is ${previewVideo.duration.toFixed(1)}s long. MP4 download works, but GIF conversion is limited to clips ≤ ${LIMITS.MAX_SOURCE_DURATION_SECONDS}s.`
+          );
+          convertGifBtn.disabled = true;
+        }
+      }
+    };
+  } catch (err) {
+    if (signal.aborted) return;
+    loadingCard.hidden = true;
+    setBusy(false);
+    if (err instanceof X2GifError) {
+      showError(err.code, err.message);
+    } else {
+      showError('MEDIA_UNAVAILABLE', err?.message || 'Could not extract media from this post.');
+    }
   }
 }
 
+// ---------- Download MP4 (with resilient fallback) ----------
 async function handleDownloadMp4() {
-  if (!state.media || state.busy) return;
-  state.busy = true;
-  setButtonsDisabled(true);
-  showError('');
-  showNote('');
-  showStatus('Downloading MP4…');
-  try {
-    var blob = await getSourceBlob();
-    triggerBlobDownload(blob, 'x2gif-' + state.postId + '.mp4');
-    showNote('MP4 saved (' + formatBytes(blob.size) + '). Post it straight to Instagram.');
-  } catch (e) {
-    showError(e.message);
-  } finally {
-    showStatus('');
-    state.busy = false;
-    setButtonsDisabled(false);
-  }
-}
+  if (!currentState) return;
+  hideNotice();
 
-async function handleDownloadGif() {
-  if (!state.media || state.busy) return;
-  state.busy = true;
-  setButtonsDisabled(true);
-  showError('');
-  showNote('');
-  showStatus('');
-  els.gifProgress.classList.remove('hidden');
-  setProgress(0, 'Preparing…');
+  const filename = `x2gif-${currentState.postId}.mp4`;
+
+  // 1. Fast path: already-fetched blob
+  if (currentState.mp4Blob) {
+    triggerBlobDownload(currentState.mp4Blob, filename);
+    showNotice(`Saved ${filename} — ready to upload to Instagram Reels, Feed, or Stories.`);
+    return;
+  }
+
+  // 2. Retry blob fetch across both resolvers
+  downloadMp4Btn.disabled = true;
+  downloadMp4Label.textContent = 'Downloading MP4…';
   try {
-    if (!state.gifBlob) {
-      var source = await getSourceBlob();
-      state.gifBlob = await convertToGif(source);
-    } else {
-      setProgress(1, 'GIF already converted — downloading again.');
+    const blob = await fetchMp4BlobWithFallback(currentState.resolved);
+    if (blob) {
+      currentState.mp4Blob = blob;
+      chipSize.textContent = formatBytes(blob.size);
+      triggerBlobDownload(blob, filename);
+      showNotice(`Saved ${filename} — ready to upload to Instagram.`);
+      return;
     }
-    triggerBlobDownload(state.gifBlob, 'x2gif-' + state.postId + '.gif');
-    showNote('GIF saved (' + formatBytes(state.gifBlob.size) + '). It loops forever.');
-  } catch (e) {
-    showError('GIF conversion failed: ' + e.message);
-    console.warn('X2GIF GIF conversion failed:', e);
+
+    // 3. Final fallback: direct link to MP4 URL (never dead-end)
+    directMp4Fallback.href = currentState.resolved.mp4Url;
+    directMp4Fallback.hidden = false;
+    window.open(currentState.resolved.mp4Url, '_blank', 'noopener,noreferrer');
+    showNotice('Opened direct MP4 link — long-press or right-click to save to your device.');
+  } catch (err) {
+    showNotice(err?.message || 'Could not fetch MP4 blob — use the direct MP4 link below.');
+    directMp4Fallback.href = currentState.resolved.mp4Url;
+    directMp4Fallback.hidden = false;
   } finally {
-    state.busy = false;
-    setButtonsDisabled(false);
+    downloadMp4Btn.disabled = false;
+    downloadMp4Label.textContent = currentState.mp4Blob
+      ? `Download MP4 for Instagram (${formatBytes(currentState.mp4Blob.size)})`
+      : 'Download MP4 for Instagram';
   }
 }
 
-async function handleShare() {
-  if (!state.media || state.busy) return;
-  state.busy = true;
-  setButtonsDisabled(true);
-  showError('');
-  showNote('');
-  showStatus('Preparing file to share…');
+// ---------- Convert & Download True Looping GIF (in-browser ffmpeg.wasm) ----------
+async function handleConvertOrDownloadGif() {
+  if (!currentState || isConvertingGif) return;
+  hideNotice();
+
+  const filename = `x2gif-${currentState.postId}.gif`;
+
+  // Already converted in this session -> instant download
+  if (currentState.gifBlob) {
+    triggerBlobDownload(currentState.gifBlob, filename);
+    showNotice(`Saved ${filename} (${formatBytes(currentState.gifSizeBytes)}).`);
+    return;
+  }
+
+  isConvertingGif = true;
+  convertGifBtn.disabled = true;
+  gifProgressPanel.hidden = false;
+  gifStageText.textContent = 'Preparing source MP4…';
+  gifPctText.textContent = '5%';
+  gifProgressFill.style.width = '5%';
+
   try {
-    // Share the GIF if it has already been converted, otherwise the MP4.
-    if (state.gifBlob) {
-      showNote(await shareOrDownloadFile(state.gifBlob, 'x2gif-' + state.postId + '.gif', 'image/gif'));
-    } else {
-      var blob = await getSourceBlob();
-      showNote(await shareOrDownloadFile(blob, 'x2gif-' + state.postId + '.mp4', 'video/mp4'));
+    let mp4Blob = currentState.mp4Blob;
+    if (!mp4Blob) {
+      mp4Blob = await fetchMp4BlobWithFallback(currentState.resolved);
+      if (!mp4Blob) {
+        throw new X2GifError(
+          'MEDIA_UNAVAILABLE',
+          'Browser could not fetch the MP4 bytes needed for GIF conversion. Try Download MP4 instead.'
+        );
+      }
+      currentState.mp4Blob = mp4Blob;
     }
-  } catch (e) {
-    showError('Sharing failed: ' + e.message);
-  } finally {
-    showStatus('');
-    state.busy = false;
-    setButtonsDisabled(false);
-  }
-}
 
-// ---------------------------------------------------------------------------
-// Donate copy buttons
-// ---------------------------------------------------------------------------
-function handleCopy(event) {
-  var key = event.currentTarget.getAttribute('data-copy');
-  var code = document.querySelector('.wallet[data-wallet="' + key + '"]');
-  if (!code) return;
-  var text = code.textContent.trim();
-  var btn = event.currentTarget;
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(text).then(function () {
-      btn.textContent = 'Copied';
-      setTimeout(function () { btn.textContent = 'Copy'; }, 1500);
+    const result = await browserFFmpeg.convertMp4ToGif(mp4Blob, {
+      maxGifBytes: LIMITS.MAX_OUTPUT_GIF_BYTES,
+      onStage: (stage) => {
+        gifStageText.textContent = stage;
+      },
+      onProgress: (ratio) => {
+        const pct = Math.max(8, Math.min(99, Math.round(ratio * 100)));
+        gifPctText.textContent = `${pct}%`;
+        gifProgressFill.style.width = `${pct}%`;
+      },
     });
+
+    currentState.gifBlob = result.blob;
+    currentState.gifSizeBytes = result.sizeBytes;
+
+    gifStageText.textContent = `GIF ready (${result.maxWidth}px @ ${result.fps}fps)`;
+    gifPctText.textContent = '100%';
+    gifProgressFill.style.width = '100%';
+
+    convertGifLabel.textContent = `Download GIF (${formatBytes(result.sizeBytes)})`;
+    triggerBlobDownload(result.blob, filename);
+    showNotice(
+      `Converted locally & saved ${filename} (${formatBytes(result.sizeBytes)}). Your file never left your device.`
+    );
+  } catch (err) {
+    gifProgressPanel.hidden = true;
+    const msg =
+      err?.message === 'GIF_TOO_LARGE'
+        ? 'GIF exceeded the 10 MB limit even after downscaling. Use Download MP4 instead.'
+        : err?.message || 'In-browser GIF conversion failed. Try Download MP4 instead.';
+    showNotice(msg);
+  } finally {
+    isConvertingGif = false;
+    convertGifBtn.disabled = false;
   }
 }
 
-// ---------------------------------------------------------------------------
-// Init
-// ---------------------------------------------------------------------------
-document.addEventListener('DOMContentLoaded', function () {
-  els.form = el('convert-form');
-  els.urlInput = el('url-input');
-  els.convertBtn = el('convert-btn');
-  els.status = el('status');
-  els.error = el('error');
-  els.result = el('result');
-  els.preview = el('preview');
-  els.resultMeta = el('result-meta');
-  els.videoNote = el('video-note');
-  els.downloadMp4Btn = el('download-mp4-btn');
-  els.downloadGifBtn = el('download-gif-btn');
-  els.shareBtn = el('share-btn');
-  els.gifProgress = el('gif-progress');
-  els.progressBar = el('progress-bar');
-  els.progressText = el('progress-text');
-  els.actionNote = el('action-note');
+// ---------- Native Share (Web Share API with file + download fallback) ----------
+async function handleShare() {
+  if (!currentState) return;
+  hideNotice();
 
-  els.form.addEventListener('submit', handleConvertSubmit);
-  els.downloadMp4Btn.addEventListener('click', handleDownloadMp4);
-  els.downloadGifBtn.addEventListener('click', handleDownloadGif);
-  els.shareBtn.addEventListener('click', handleShare);
+  let blob = currentState.mp4Blob;
+  let filename = `x2gif-${currentState.postId}.mp4`;
+  let mimeType = 'video/mp4';
 
-  var copyBtns = document.querySelectorAll('.copy-btn');
-  for (var i = 0; i < copyBtns.length; i++) {
-    copyBtns[i].addEventListener('click', handleCopy);
+  if (!blob) {
+    blob = await fetchMp4BlobWithFallback(currentState.resolved);
+    if (blob) currentState.mp4Blob = blob;
+  }
+
+  if (!blob) {
+    window.open(currentState.resolved.mp4Url, '_blank', 'noopener,noreferrer');
+    showNotice('Opened direct MP4 link to save and share to Instagram.');
+    return;
+  }
+
+  const file = new File([blob], filename, { type: mimeType });
+  const shareData = {
+    files: [file],
+    title: 'X2GIF — Ready for Instagram',
+    text: 'Converted with X2GIF',
+  };
+
+  if (typeof navigator.share === 'function' && typeof navigator.canShare === 'function' && navigator.canShare(shareData)) {
+    try {
+      await navigator.share(shareData);
+      showNotice('Shared via your device share sheet.');
+      return;
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+    }
+  }
+
+  // Reliable download fallback
+  triggerBlobDownload(blob, filename);
+  showNotice('Browser share sheet unavailable — downloaded the MP4 so you can upload it directly to Instagram.');
+}
+
+// ---------- Donate Tabs + Local QR Generation ----------
+function renderDonateCoin(coinKey) {
+  const wallet = DONATE_WALLETS[coinKey];
+  if (!wallet) return;
+  activeCoin = coinKey;
+
+  coinTabs.forEach((tab) => {
+    const selected = tab.dataset.coin === coinKey;
+    tab.classList.toggle('is-active', selected);
+    tab.setAttribute('aria-selected', selected ? 'true' : 'false');
+  });
+
+  donateNetwork.textContent = wallet.network;
+  donateAddress.textContent = wallet.address;
+  donateQr.innerHTML = generateQrSvg(wallet.address, {
+    quietZone: 2,
+    darkColor: '#09090b',
+    lightColor: '#ffffff',
+  });
+  copyAddressLabel.textContent = 'Copy Address';
+}
+
+async function handleCopyAddress() {
+  const wallet = DONATE_WALLETS[activeCoin];
+  if (!wallet) return;
+  try {
+    await navigator.clipboard.writeText(wallet.address);
+    copyAddressLabel.textContent = 'Copied!';
+    setTimeout(() => {
+      copyAddressLabel.textContent = 'Copy Address';
+    }, 1800);
+  } catch {
+    // Fallback selection
+    const range = document.createRange();
+    range.selectNodeContents(donateAddress);
+    const sel = window.getSelection();
+    sel?.removeAllRanges();
+    sel?.addRange(range);
+    copyAddressLabel.textContent = 'Selected — press Ctrl/Cmd+C';
+  }
+}
+
+// ---------- Event Bindings ----------
+form.addEventListener('submit', handleExtract);
+
+urlInput.addEventListener('input', () => {
+  updateClearButton();
+  if (!errorBanner.hidden) hideError();
+});
+
+clearBtn.addEventListener('click', () => {
+  urlInput.value = '';
+  updateClearButton();
+  hideError();
+  urlInput.focus();
+});
+
+pasteBtn.addEventListener('click', async () => {
+  try {
+    const text = await navigator.clipboard.readText();
+    if (text && text.trim()) {
+      urlInput.value = text.trim();
+      updateClearButton();
+      hideError();
+    } else {
+      showError('INVALID_URL', 'Clipboard is empty — copy a public X post link first.');
+    }
+  } catch {
+    showError('INVALID_URL', 'Clipboard access was blocked — paste directly into the input box.');
+    urlInput.focus();
   }
 });
+
+cancelBtn.addEventListener('click', () => {
+  activeAbort?.abort();
+  loadingCard.hidden = true;
+  setBusy(false);
+});
+
+resetBtn.addEventListener('click', () => {
+  activeAbort?.abort();
+  revokeCurrentUrls();
+  currentState = null;
+  previewVideo.pause();
+  previewVideo.removeAttribute('src');
+  resultCard.hidden = true;
+  gifProgressPanel.hidden = true;
+  hideNotice();
+  hideError();
+  urlInput.value = '';
+  updateClearButton();
+  urlInput.focus();
+});
+
+errorDismissBtn.addEventListener('click', hideError);
+downloadMp4Btn.addEventListener('click', handleDownloadMp4);
+convertGifBtn.addEventListener('click', handleConvertOrDownloadGif);
+shareBtn.addEventListener('click', handleShare);
+
+coinTabs.forEach((tab) => {
+  tab.addEventListener('click', () => renderDonateCoin(tab.dataset.coin));
+});
+copyAddressBtn.addEventListener('click', handleCopyAddress);
+
+// Initial render
+renderDonateCoin('btc');
+updateClearButton();
